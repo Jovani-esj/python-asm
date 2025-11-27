@@ -1,5 +1,6 @@
 # gui/translator_gui.py
 import tkinter as tk
+import os
 from tkinter import ttk, scrolledtext
 from src.main_translator import translate # Importamos nuestro controlador principal
 
@@ -55,6 +56,21 @@ class TranslatorGUI:
 
         ttk.Label(frame, text="Código Fuente (Python):", style="TLabel").grid(row=0, column=0, sticky="w")
         
+        # Selector de Problemas
+        self.problems = {
+            "Seleccionar un problema...": None,
+            "Problema 1: Promedio": "tests/problem1_student.py",
+            "Problema 2: Inventario": "tests/problem2_inventory.py",
+            "Problema 3: Cadenas": "tests/problem3_strings.py",
+            "Problema 4: Factorial": "tests/problem4_factorial.py"
+        }
+        
+        self.problem_var = tk.StringVar()
+        self.problem_selector = ttk.Combobox(frame, textvariable=self.problem_var, values=list(self.problems.keys()), state="readonly", width=30)
+        self.problem_selector.current(0)
+        self.problem_selector.grid(row=0, column=1, sticky="e", padx=5)
+        self.problem_selector.bind("<<ComboboxSelected>>", self.load_problem)
+        
         self.python_input = scrolledtext.ScrolledText(frame, wrap=tk.WORD, width=40, height=20, font=("Courier New", 10))
         self.python_input.grid(row=1, column=0, sticky="nsew", padx=2, pady=2)
         
@@ -101,7 +117,6 @@ result = factorial(x)
             "3. Ejecute el programa en el emulador para verificar la correcta traducción y ejecución."
         )).pack(padx=10, pady=(0, 5), anchor="w")
 
-
     def run_translation(self):
         """Función llamada por el botón para iniciar el proceso de traducción."""
         self.status_label.config(text="Iniciando traducción...", foreground="orange")
@@ -115,7 +130,8 @@ result = factorial(x)
             return
 
         # Llamar al motor de traducción (src/main_translator.py)
-        ir_code, mips_code = translate(python_code)
+        problem_id = self.problem_var.get()
+        ir_code, mips_code = translate(python_code, problem_id)
 
         # Mostrar resultados
         self.update_output(self.ir_output, ir_code)
@@ -137,6 +153,36 @@ result = factorial(x)
         """Limpia las áreas de salida."""
         self.update_output(self.ir_output, "")
         self.update_output(self.mips_output, "")
+
+    def load_problem(self, event=None):
+        """Carga el código del problema seleccionado en el área de entrada."""
+        selection = self.problem_var.get()
+        file_path = self.problems.get(selection)
+        
+        if file_path:
+            try:
+                # Asumiendo que 'tests' está en el directorio raíz del proyecto
+                # Ajustar la ruta si es necesario dependiendo de desde dónde se ejecuta run_app.py
+                full_path = os.path.abspath(file_path)
+                
+                if not os.path.exists(full_path):
+                     # Intentar ruta relativa si la absoluta falla o si se ejecuta desde otro lado
+                     full_path = os.path.join(os.getcwd(), file_path)
+
+                with open(full_path, "r", encoding="utf-8") as f:
+                    code = f.read()
+                
+                self.python_input.delete("1.0", tk.END)
+                self.python_input.insert(tk.END, code)
+                self.status_label.config(text=f"Cargado: {selection}", foreground="blue")
+                # Limpiar salidas anteriores al cambiar de problema
+                self.clear_outputs()
+                
+            except Exception as e:
+                self.status_label.config(text=f"Error al cargar archivo: {e}", foreground="red")
+        else:
+            # Si selecciona "Seleccionar un problema...", no hacer nada o limpiar
+            pass
 
 if __name__ == '__main__':
     # Este bloque solo se usa para probar la GUI sin el archivo run_app.py

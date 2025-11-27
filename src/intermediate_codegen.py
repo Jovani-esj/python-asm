@@ -51,7 +51,18 @@ class IntermediateCodeGenerator(ast.NodeVisitor):
         return temp
 
     def visit_Constant(self, node):
-        """Maneja constantes literales (números)"""
+        """Maneja constantes literales (números y strings)"""
+        if isinstance(node.value, str):
+            return f'"{node.value}"'
+        return str(node.value)
+
+    def visit_Num(self, node):
+        return str(node.n)
+
+    def visit_Str(self, node):
+        return f'"{node.s}"'
+
+    def visit_NameConstant(self, node):
         return str(node.value)
 
     def visit_Name(self, node):

@@ -1,0 +1,127 @@
+Verifying Problem 1...
+--- Intermediate Code ---
+ASSIGN	80		cal1
+ASSIGN	90		cal2
+ASSIGN	100		cal3
++	cal1	cal2	t0
++	t0	cal3	t1
+ASSIGN	t1		suma
+/	suma	3	t2
+ASSIGN	t2		promedio
+PRINT	promedio		
+--- Assembly Code ---
+section .data
+    cal1: dq 0
+    cal2: dq 0
+    cal3: dq 0
+    promedio: dq 0
+    suma: dq 0
+    t0: dq 0
+    t1: dq 0
+    t2: dq 0
+    buffer: times 21 db 0
+    buffer_end equ buffer + 20
+
+section .text
+global _start
+
+print_int:
+    mov rcx, buffer_end
+    mov rbx, 10
+    mov byte [rcx], 10            ; Newline
+    dec rcx
+    mov rax, rdi                  ; Value to print
+.next_digit:
+    xor rdx, rdx
+    div rbx
+    add dl, '0'
+    mov [rcx], dl
+    dec rcx
+    test rax, rax
+    jnz .next_digit
+    inc rcx
+    mov rsi, rcx
+    mov rdx, buffer_end + 1
+    sub rdx, rcx
+    mov rax, 1                    ; sys_write
+    mov rdi, 1                    ; stdout
+    syscall
+    ret
+
+print_string:
+    push rsi
+    xor rdx, rdx
+.strlen:
+    cmp byte [rsi + rdx], 0
+    je .done_len
+    inc rdx
+    jmp .strlen
+.done_len:
+    pop rsi
+    mov rax, 1                    ; sys_write
+    mov rdi, 1                    ; stdout
+    syscall
+    push 10
+    mov rsi, rsp
+    mov rdx, 1
+    mov rax, 1
+    mov rdi, 1
+    syscall
+    add rsp, 8
+    ret
+
+_start:
+    ; ASSIGN	80		cal1
+    mov r10, 80                   ; Cargar constante 80
+    mov qword [cal1], r10         ; Guardar r10 en cal1
+    ; ASSIGN	90		cal2
+    mov r11, 90                   ; Cargar constante 90
+    mov qword [cal2], r11         ; Guardar r11 en cal2
+    ; ASSIGN	100		cal3
+    mov r12, 100                  ; Cargar constante 100
+    mov qword [cal3], r12         ; Guardar r12 en cal3
+    ; +	cal1	cal2	t0
+    mov r13, qword [cal1]         ; Cargar variable/temporal cal1
+    mov r14, qword [cal2]         ; Cargar variable/temporal cal2
+    add r13, r14
+    mov qword [t0], r13           ; Guardar r13 en t0
+    ; +	t0	cal3	t1
+    mov r15, qword [t0]           ; Cargar variable/temporal t0
+    mov r10, qword [cal3]         ; Cargar variable/temporal cal3
+    add r15, r10
+    mov qword [t1], r15           ; Guardar r15 en t1
+    ; ASSIGN	t1		suma
+    mov r11, qword [t1]           ; Cargar variable/temporal t1
+    mov qword [suma], r11         ; Guardar r11 en suma
+    ; /	suma	3	t2
+    mov r12, qword [suma]         ; Cargar variable/temporal suma
+    mov r14, 3                    ; Cargar constante 3
+    mov rax, r12
+    xor rdx, rdx
+    cqo
+    idiv r14
+    mov r12, rax
+    mov qword [t2], r12           ; Guardar r12 en t2
+    ; ASSIGN	t2		promedio
+    mov r13, qword [t2]           ; Cargar variable/temporal t2
+    mov qword [promedio], r13     ; Guardar r13 en promedio
+    ; PRINT	promedio
+    mov r10, qword [promedio]     ; Cargar variable/temporal promedio
+    mov rdi, r10                  ; Arg int
+    call print_int
+
+    ; Exit
+    mov rax, 60
+    xor rdi, rdi
+    syscall
+---------------------
+PASS: Problem 1 contains division and variable 'promedio'
+
+Verifying Problem 2...
+PASS: Problem 2 contains comparison, jump/set, and string literal
+
+Verifying Problem 3...
+PASS: Problem 3 contains string literal and print_string call
+
+Verifying Problem 4...
+PASS: Problem 4 contains recursive call and multiplication

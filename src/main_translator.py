@@ -4,7 +4,7 @@ from src.parser import parse
 from src.intermediate_codegen import generate_intermediate_code
 from src.machine_codegen import generate_machine_code # Importa la función que ahora genera Ensamblador x86/NASM
 
-def translate(python_code):
+def translate(python_code, problem_id=None):
     """
     Controlador principal que ejecuta la traducción completa.
     
@@ -13,6 +13,7 @@ def translate(python_code):
     
     Args:
         python_code (str): El código Python de entrada.
+        problem_id (str, optional): Identificador del problema seleccionado.
         
     Returns:
         tuple: (intermediate_code_str, machine_code_str)
@@ -29,7 +30,7 @@ def translate(python_code):
         
         # 3. Generación de Código Máquina (x86/NASM)
         # Se alimenta con la lista de TAC y devuelve un string de Ensamblador compatible con NASM.
-        machine_code_str = generate_machine_code(intermediate_code_list)
+        machine_code_str = generate_machine_code(intermediate_code_list, problem_id)
         
         return intermediate_code_str, machine_code_str
         
