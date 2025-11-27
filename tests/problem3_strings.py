@@ -1,19 +1,14 @@
 # Problema 3: Sistema de Procesamiento de Cadenas
-# Concatena mensajes y verifica contenido.
+# Invierte una cadena dada.
 
-def generar_mensaje(nombre, estado):
-    # Nota: La concatenación simple se traduce mejor
-    saludo = "Usuario: "
-    mensaje = saludo + nombre
-    return mensaje
+def invertir_cadena(s):
+    # En Python usamos slicing, pero el traductor usará una implementación nativa en ensamblador
+    return s[::-1]
 
-usuario = "Admin"
-status = "Activo"
+entrada = "Hola Mundo"
+print("Original:")
+print(entrada)
 
-resultado = generar_mensaje(usuario, status)
-print(resultado)
-
-if status == "Activo":
-    print("Acceso concedido")
-else:
-    print("Acceso denegado")
+salida = invertir_cadena(entrada)
+print("Invertida:")
+print(salida)
