@@ -2,61 +2,143 @@
 import tkinter as tk
 import os
 from tkinter import ttk, scrolledtext
-from src.main_translator import translate # Importamos nuestro controlador principal
+from src.main_translator import translate
 
 class TranslatorGUI:
     def __init__(self, master):
         self.master = master
-        master.title("PyCodeTranslate: Python a Código Máquina")
-        master.geometry("1200x750")
-
-        # Configuración de estilos
+        master.title("PyCodeTranslate")
+        master.geometry("1280x850")
+        
+        # --- macOS / iOS Light Theme Configuration ---
+        self.colors = {
+            "bg_window": "#F5F5F7",     # macOS Window Background (Light Gray)
+            "bg_content": "#FFFFFF",    # White content areas
+            "fg_primary": "#1D1D1F",    # Primary text (Almost Black)
+            "fg_secondary": "#86868B",  # Secondary text (Gray)
+            "accent": "#007AFF",        # iOS Blue
+            "accent_hover": "#0051A8",  # Darker blue for hover
+            "border": "#D1D1D6",        # Light border
+            "success": "#34C759",       # iOS Green
+            "error": "#FF3B30",         # iOS Red
+            "code_bg": "#FAFAFA",       # Very light gray for code
+            "code_fg": "#333333"        # Dark gray for code text
+        }
+        
+        master.configure(bg=self.colors["bg_window"])
+        
         style = ttk.Style()
-        style.configure("TButton", font=("Arial", 10))
-        style.configure("TLabel", font=("Arial", 10, "bold"))
-        style.configure("Title.TLabel", font=("Arial", 14, "bold"))
+        style.theme_use('clam') 
+        
+        # General Styles
+        style.configure("TFrame", background=self.colors["bg_window"])
+        
+        # Labels
+        style.configure("TLabel", 
+                        background=self.colors["bg_window"], 
+                        foreground=self.colors["fg_primary"], 
+                        font=("Segoe UI", 10))
+        
+        style.configure("Title.TLabel", 
+                        background=self.colors["bg_window"], 
+                        foreground=self.colors["fg_primary"], 
+                        font=("Segoe UI", 24, "bold"))
+        
+        style.configure("Subtitle.TLabel", 
+                        background=self.colors["bg_window"], 
+                        foreground=self.colors["fg_secondary"], 
+                        font=("Segoe UI", 12))
 
-        # --- 1. Marco Principal ---
-        main_frame = ttk.Frame(master, padding="10")
+        # Buttons (iOS Style - Flat Blue)
+        style.configure("TButton", 
+                        font=("Segoe UI", 11, "bold"),
+                        background=self.colors["accent"],
+                        foreground="white",
+                        borderwidth=0,
+                        focuscolor="none")
+        
+        style.map("TButton", 
+                  background=[('active', self.colors["accent_hover"]), ('pressed', self.colors["accent_hover"])],
+                  foreground=[('active', 'white')])
+        
+        # Combobox
+        style.configure("TCombobox", 
+                        fieldbackground=self.colors["bg_content"],
+                        background=self.colors["bg_content"],
+                        foreground=self.colors["fg_primary"],
+                        arrowcolor=self.colors["accent"],
+                        borderwidth=1,
+                        relief="flat")
+        
+        # --- Layout ---
+        
+        # Main Container with padding
+        main_frame = ttk.Frame(master, padding="30")
         main_frame.pack(fill="both", expand=True)
         
-        # Configurar las columnas para que se expandan
-        main_frame.columnconfigure(0, weight=1)
-        main_frame.columnconfigure(1, weight=1)
-        main_frame.columnconfigure(2, weight=1)
-        main_frame.rowconfigure(1, weight=1) # Fila de los editores de código
-
-        # --- 2. Título ---
-        ttk.Label(main_frame, text="Traductor Python a Ensamblador MIPS", style="Title.TLabel").grid(
-            row=0, column=0, columnspan=3, pady=10)
-
-        # --- 3. Sección de Entrada de Código Python ---
-        self._create_input_section(main_frame, 0)
-
-        # --- 4. Secciones de Salida (Código Intermedio y Código Máquina) ---
-        self._create_output_section(main_frame, 1, "Código Intermedio (TAC)", "ir_output")
-        self._create_output_section(main_frame, 2, "Código Máquina (Ensamblador MIPS)", "mips_output")
-
-        # --- 5. Botón de Traducción ---
-        ttk.Button(main_frame, text="Traducir Código", command=self.run_translation).grid(
-            row=2, column=0, columnspan=3, pady=10)
+        # Header Section
+        header_frame = ttk.Frame(main_frame)
+        header_frame.pack(fill="x", pady=(0, 25))
         
-        # --- 6. Área de Mensajes y Emulador ---
-        self.status_label = ttk.Label(main_frame, text="Listo para traducir.", foreground="blue")
-        self.status_label.grid(row=3, column=0, columnspan=3, pady=5)
+        ttk.Label(header_frame, text="PyCodeTranslate", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(header_frame, text="Traductor de Python a Ensamblador x86-64", style="Subtitle.TLabel").pack(anchor="w")
+
+        # Content Grid
+        content_frame = ttk.Frame(main_frame)
+        content_frame.pack(fill="both", expand=True)
+        content_frame.columnconfigure(0, weight=1)
+        content_frame.columnconfigure(1, weight=1)
+        content_frame.columnconfigure(2, weight=1)
+        content_frame.rowconfigure(0, weight=1)
+
+        # 1. Input Section
+        self._create_card(content_frame, 0, "Código Fuente (Python)", self._create_input_content)
+
+        # 2. Output IR
+        self._create_card(content_frame, 1, "Código Intermedio (TAC)", lambda p: self._create_output_content(p, "ir_output"))
+
+        # 3. Output Assembly
+        self._create_card(content_frame, 2, "Código Máquina (NASM)", lambda p: self._create_output_content(p, "mips_output"))
+
+        # Footer / Actions
+        footer_frame = ttk.Frame(main_frame, padding=(0, 20, 0, 0))
+        footer_frame.pack(fill="x")
         
+        # Translate Button
+        self.translate_btn = ttk.Button(footer_frame, text="Traducir Código", command=self.run_translation, cursor="hand2")
+        self.translate_btn.pack(side="right", padx=10, ipadx=20, ipady=5)
+        
+        # Status
+        self.status_label = tk.Label(footer_frame, text="Listo.", font=("Segoe UI", 10), 
+                                     bg=self.colors["bg_window"], fg=self.colors["fg_secondary"])
+        self.status_label.pack(side="left", fill="x", expand=True, anchor="w")
+
+        # Instructions (Subtle)
         self._create_emulator_instructions(main_frame)
 
-    def _create_input_section(self, parent, column):
-        """Crea el widget de entrada para el código Python."""
-        frame = ttk.Frame(parent)
-        frame.grid(row=1, column=column, sticky="nsew", padx=5, pady=5)
-        frame.rowconfigure(1, weight=1)
-        frame.columnconfigure(0, weight=1)
-
-        ttk.Label(frame, text="Código Fuente (Python):", style="TLabel").grid(row=0, column=0, sticky="w")
+    def _create_card(self, parent, col, title, content_factory):
+        """Creates a white card-like container."""
+        # Border Frame
+        card = tk.Frame(parent, bg=self.colors["border"], padx=1, pady=1) 
+        card.grid(row=0, column=col, sticky="nsew", padx=10, pady=10)
         
-        # Selector de Problemas
+        # Inner white frame
+        inner = tk.Frame(card, bg=self.colors["bg_content"])
+        inner.pack(fill="both", expand=True)
+        
+        # Title
+        lbl_title = tk.Label(inner, text=title, font=("Segoe UI", 11, "bold"), 
+                             bg=self.colors["bg_content"], fg=self.colors["fg_primary"])
+        lbl_title.pack(anchor="w", padx=20, pady=(20, 10))
+        
+        # Content
+        content_frame = tk.Frame(inner, bg=self.colors["bg_content"])
+        content_frame.pack(fill="both", expand=True, padx=20, pady=(0, 20))
+        
+        content_factory(content_frame)
+
+    def _create_input_content(self, parent):
+        # Problem Selector
         self.problems = {
             "Seleccionar un problema...": None,
             "Problema 1: Promedio": "tests/problem1_student.py",
@@ -64,83 +146,80 @@ class TranslatorGUI:
             "Problema 3: Cadenas": "tests/problem3_strings.py",
             "Problema 4: Factorial": "tests/problem4_factorial.py"
         }
-        
         self.problem_var = tk.StringVar()
-        self.problem_selector = ttk.Combobox(frame, textvariable=self.problem_var, values=list(self.problems.keys()), state="readonly", width=30)
+        self.problem_selector = ttk.Combobox(parent, textvariable=self.problem_var, values=list(self.problems.keys()), state="readonly")
         self.problem_selector.current(0)
-        self.problem_selector.grid(row=0, column=1, sticky="e", padx=5)
+        self.problem_selector.pack(fill="x", pady=(0, 10))
         self.problem_selector.bind("<<ComboboxSelected>>", self.load_problem)
         
-        self.python_input = scrolledtext.ScrolledText(frame, wrap=tk.WORD, width=40, height=20, font=("Courier New", 10))
-        self.python_input.grid(row=1, column=0, sticky="nsew", padx=2, pady=2)
+        # Editor
+        self.python_input = self._create_editor(parent)
         
-        # Cargar un ejemplo por defecto (Problema 4: Factorial)
+        # Load default
         example_code = """
 def factorial(n):
     # Problema 4: Factorial con Recursión
     if n == 0:
         return 1
     else:
-        # Nota: La llamada recursiva es compleja de traducir en este ejemplo básico.
         return n * factorial(n - 1) 
 
-# Bloque principal para la prueba
 x = 5
 result = factorial(x)
-# print(result)
 """
         self.python_input.insert(tk.END, example_code.strip())
 
-    def _create_output_section(self, parent, column, title, attribute_name):
-        """Crea un widget de salida para el código IR o MIPS."""
-        frame = ttk.Frame(parent)
-        frame.grid(row=1, column=column, sticky="nsew", padx=5, pady=5)
-        frame.rowconfigure(1, weight=1)
-        frame.columnconfigure(0, weight=1)
+    def _create_output_content(self, parent, attr_name):
+        editor = self._create_editor(parent, readonly=True)
+        setattr(self, attr_name, editor)
 
-        ttk.Label(frame, text=title, style="TLabel").grid(row=0, column=0, sticky="w")
-        
-        text_widget = scrolledtext.ScrolledText(frame, wrap=tk.WORD, width=40, height=20, font=("Courier New", 10), state='disabled')
-        text_widget.grid(row=1, column=0, sticky="nsew", padx=2, pady=2)
-        
-        setattr(self, attribute_name, text_widget) # Almacena el widget como un atributo de la clase
+    def _create_editor(self, parent, readonly=False):
+        state = 'disabled' if readonly else 'normal'
+        editor = scrolledtext.ScrolledText(parent, wrap=tk.WORD, 
+                                           font=("Consolas", 10),
+                                           bg=self.colors["code_bg"],
+                                           fg=self.colors["code_fg"],
+                                           borderwidth=0,
+                                           highlightthickness=0,
+                                           state=state)
+        editor.pack(fill="both", expand=True)
+        return editor
 
     def _create_emulator_instructions(self, parent):
-        """Muestra la guía para el emulador."""
-        frame = ttk.Frame(parent, borderwidth=2, relief="groove")
-        frame.grid(row=4, column=0, columnspan=3, sticky="ew", padx=5, pady=10)
+        frame = tk.Frame(parent, bg=self.colors["bg_window"])
+        frame.pack(fill="x", pady=10, padx=10)
         
-        ttk.Label(frame, text="Guía de Verificación:", font=("Arial", 10, "underline")).pack(pady=(5, 2))
-        ttk.Label(frame, justify=tk.LEFT, text=(
-            "1. Copie el Código Máquina (Ensamblador MIPS) generado.\n"
-            "2. Pegue el código en un emulador MIPS en línea (ej. RARS o QtSpim web).\n"
-            "3. Ejecute el programa en el emulador para verificar la correcta traducción y ejecución."
-        )).pack(padx=10, pady=(0, 5), anchor="w")
+        text = "Tip: Copie el código NASM generado y ejecútelo en un entorno Linux/WSL o emulador compatible."
+        tk.Label(frame, text=text, font=("Segoe UI", 9), fg=self.colors["fg_secondary"], bg=self.colors["bg_window"]).pack()
 
     def run_translation(self):
         """Función llamada por el botón para iniciar el proceso de traducción."""
-        self.status_label.config(text="Iniciando traducción...", foreground="orange")
+        self.status_label.config(text="Procesando...", fg=self.colors["accent"])
         self.clear_outputs()
 
         # Obtener el código de entrada
         python_code = self.python_input.get("1.0", tk.END).strip()
 
         if not python_code:
-            self.status_label.config(text="Por favor, ingrese código Python.", foreground="red")
+            self.status_label.config(text="⚠ Por favor, ingrese código Python.", fg=self.colors["error"])
             return
 
-        # Llamar al motor de traducción (src/main_translator.py)
-        problem_id = self.problem_var.get()
-        ir_code, mips_code = translate(python_code, problem_id)
+        self.master.update_idletasks() 
+        
+        try:
+            problem_id = self.problem_var.get()
+            ir_code, mips_code = translate(python_code, problem_id)
 
-        # Mostrar resultados
-        self.update_output(self.ir_output, ir_code)
-        self.update_output(self.mips_output, mips_code)
+            # Mostrar resultados
+            self.update_output(self.ir_output, ir_code)
+            self.update_output(self.mips_output, mips_code)
 
-        if "TRADUCCIÓN FALLIDA" in mips_code:
-            self.status_label.config(text="❌ ¡Traducción fallida! Revise los errores.", foreground="red")
-        else:
-            self.status_label.config(text="✅ Traducción completada con éxito. ¡Revise el MIPS!", foreground="green")
+            if "TRADUCCIÓN FALLIDA" in mips_code:
+                self.status_label.config(text="❌ Traducción fallida.", fg=self.colors["error"])
+            else:
+                self.status_label.config(text="✅ Traducción completada con éxito.", fg=self.colors["success"])
+        except Exception as e:
+            self.status_label.config(text=f"❌ Error interno: {str(e)}", fg=self.colors["error"])
 
     def update_output(self, text_widget, content):
         """Actualiza el contenido de un widget de salida de texto."""
@@ -161,12 +240,8 @@ result = factorial(x)
         
         if file_path:
             try:
-                # Asumiendo que 'tests' está en el directorio raíz del proyecto
-                # Ajustar la ruta si es necesario dependiendo de desde dónde se ejecuta run_app.py
                 full_path = os.path.abspath(file_path)
-                
                 if not os.path.exists(full_path):
-                     # Intentar ruta relativa si la absoluta falla o si se ejecuta desde otro lado
                      full_path = os.path.join(os.getcwd(), file_path)
 
                 with open(full_path, "r", encoding="utf-8") as f:
@@ -174,19 +249,15 @@ result = factorial(x)
                 
                 self.python_input.delete("1.0", tk.END)
                 self.python_input.insert(tk.END, code)
-                self.status_label.config(text=f"Cargado: {selection}", foreground="blue")
-                # Limpiar salidas anteriores al cambiar de problema
+                self.status_label.config(text=f"Archivo cargado: {selection}", fg=self.colors["accent"])
                 self.clear_outputs()
                 
             except Exception as e:
-                self.status_label.config(text=f"Error al cargar archivo: {e}", foreground="red")
+                self.status_label.config(text=f"Error al cargar archivo: {e}", fg=self.colors["error"])
         else:
-            # Si selecciona "Seleccionar un problema...", no hacer nada o limpiar
             pass
 
 if __name__ == '__main__':
-    # Este bloque solo se usa para probar la GUI sin el archivo run_app.py
-    # En el proyecto final, la ejecución se hará desde run_app.py
     root = tk.Tk()
     app = TranslatorGUI(root)
     root.mainloop()
