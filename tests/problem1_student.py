@@ -1,24 +1,31 @@
 # Problema 1: Sistema de Gestión de Estudiantes
-# Calcula el promedio de 3 calificaciones y determina si el estudiante aprueba.
+# Genera un reporte de calificaciones para un estudiante.
 
-def calcular_promedio(n1, n2, n3):
+def generar_reporte(nombre, n1, n2, n3):
+    print("Estudiante:")
+    print(nombre)
+    
+    print("Calificaciones:")
+    print(n1)
+    print(n2)
+    print(n3)
+    
     suma = n1 + n2 + n3
-    prom = suma / 3
-    return prom
-
-def verificar_aprobacion(promedio):
+    promedio = suma / 3
+    
+    print("Promedio:")
+    print(promedio)
+    
     if promedio >= 60:
-        print("Aprobado")
+        print("Estado: Aprobado")
     else:
-        print("Reprobado")
+        print("Estado: Reprobado")
 
 # Datos del estudiante
-calificacion1 = 85
-calificacion2 = 90
-calificacion3 = 75
+estudiante = "Juan Perez"
+c1 = 85
+c2 = 90
+c3 = 75
 
-# Procesamiento
-promedio_final = calcular_promedio(calificacion1, calificacion2, calificacion3)
-print("Promedio final:")
-print(promedio_final)
-verificar_aprobacion(promedio_final)
+# Generar reporte
+generar_reporte(estudiante, c1, c2, c3)

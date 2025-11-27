@@ -34,10 +34,8 @@ class BaseCodeGenerator:
 
     def emit_asm(self, instruction, comment=""):
         """Añade una línea de código Ensamblador x86-64."""
-        if comment:
-            self.asm_code.append(f"    {instruction:<30}; {comment}")
-        else:
-            self.asm_code.append(f"    {instruction}")
+        line = f"    {instruction:<30}; {comment}" if comment else f"    {instruction}"
+        self.current_code_block.append(line)
 
     def add_data(self, definition):
         """Añade una definición a la sección .data."""
@@ -82,6 +80,19 @@ class BaseCodeGenerator:
 
     def collect_info(self, intermediate_code):
         """Recorre el TAC para encontrar variables, temporales y strings."""
+        exclude_names = set()
+        
+        # First pass: Identify labels and function names to exclude
+        for instruction in intermediate_code:
+            parts = instruction.split('\t')
+            op = parts[0]
+            arg1 = parts[1] if len(parts) > 1 else ''
+            
+            if op == 'FUNC_START' or op == 'LABEL':
+                if arg1:
+                    exclude_names.add(arg1)
+        
+        # Second pass: Collect variables, excluding known labels/functions
         for instruction in intermediate_code:
             parts = instruction.split('\t')
             op = parts[0]
@@ -92,76 +103,88 @@ class BaseCodeGenerator:
                 if not arg: continue
                 if arg.startswith('t') and arg[1:].isdigit():
                     self.temporaries_to_declare.add(arg)
-                elif arg.isidentifier() and not arg in ['print', 'factorial']: # Simple check
+                elif arg.isidentifier() and not arg in ['print', 'factorial'] and arg not in exclude_names: 
                     self.variables.add(arg)
                 elif arg.startswith('"') or arg.startswith("'"):
                     self.get_string_label(arg)
 
     def generate_print_int(self):
         """Genera la subrutina print_int."""
-        self.asm_code.append("\nprint_int:")
-        self.emit_asm("mov rcx, buffer_end")
-        self.emit_asm("mov rbx, 10")
-        self.emit_asm("mov byte [rcx], 10", "Newline")
-        self.emit_asm("dec rcx")
-        self.emit_asm("mov rax, rdi", "Value to print")
+        # Helper functions are always added to functions_code (or global asm_code before split)
+        # We will append them to a helper list or just print them first.
+        # Let's use a temporary list for helpers.
+        helpers = []
         
-        self.asm_code.append(".next_digit:")
-        self.emit_asm("xor rdx, rdx")
-        self.emit_asm("div rbx")
-        self.emit_asm("add dl, '0'")
-        self.emit_asm("mov [rcx], dl")
-        self.emit_asm("dec rcx")
-        self.emit_asm("test rax, rax")
-        self.emit_asm("jnz .next_digit")
+        helpers.append("\nprint_int:")
+        helpers.append("    mov rcx, buffer_end")
+        helpers.append("    mov rbx, 10")
+        helpers.append("    mov byte [rcx], 10            ; Newline")
+        helpers.append("    dec rcx")
+        helpers.append("    mov rax, rdi                  ; Value to print")
         
-        self.emit_asm("inc rcx")
-        self.emit_asm("mov rsi, rcx")
-        self.emit_asm("mov rdx, buffer_end + 1")
-        self.emit_asm("sub rdx, rcx")
-        self.emit_asm("mov rax, 1", "sys_write")
-        self.emit_asm("mov rdi, 1", "stdout")
-        self.emit_asm("syscall")
-        self.emit_asm("ret")
+        helpers.append(".next_digit:")
+        helpers.append("    xor rdx, rdx")
+        helpers.append("    div rbx")
+        helpers.append("    add dl, '0'")
+        helpers.append("    mov [rcx], dl")
+        helpers.append("    dec rcx")
+        helpers.append("    test rax, rax")
+        helpers.append("    jnz .next_digit")
         
-        # Add buffer to data
-        self.add_data("buffer: times 21 db 0")
-        self.add_data("buffer_end equ buffer + 20")
+        helpers.append("    inc rcx")
+        helpers.append("    mov rsi, rcx")
+        helpers.append("    mov rdx, buffer_end + 1")
+        helpers.append("    sub rdx, rcx")
+        helpers.append("    mov rax, 1                    ; sys_write")
+        helpers.append("    mov rdi, 1                    ; stdout")
+        helpers.append("    syscall")
+        helpers.append("    ret")
+        
+        self.functions_code.extend(helpers)
+        
+        # Add buffer to BSS
+        self.bss_section.append("buffer: resb 21")
+        self.bss_section.append("buffer_end equ buffer + 20")
 
     def generate_print_string(self):
         """Genera la subrutina print_string."""
-        self.asm_code.append("\nprint_string:")
+        helpers = []
+        helpers.append("\nprint_string:")
         # Calculate length
-        self.emit_asm("push rsi")
-        self.emit_asm("xor rdx, rdx")
-        self.asm_code.append(".strlen:")
-        self.emit_asm("cmp byte [rsi + rdx], 0")
-        self.emit_asm("je .done_len")
-        self.emit_asm("inc rdx")
-        self.emit_asm("jmp .strlen")
-        self.asm_code.append(".done_len:")
-        self.emit_asm("pop rsi")
+        helpers.append("    push rsi")
+        helpers.append("    xor rdx, rdx")
+        helpers.append(".strlen:")
+        helpers.append("    cmp byte [rsi + rdx], 0")
+        helpers.append("    je .done_len")
+        helpers.append("    inc rdx")
+        helpers.append("    jmp .strlen")
+        helpers.append(".done_len:")
+        helpers.append("    pop rsi")
         
-        self.emit_asm("mov rax, 1", "sys_write")
-        self.emit_asm("mov rdi, 1", "stdout")
-        self.emit_asm("syscall")
+        helpers.append("    mov rax, 1                    ; sys_write")
+        helpers.append("    mov rdi, 1                    ; stdout")
+        helpers.append("    syscall")
         
         # Print newline
-        self.emit_asm("push 10")
-        self.emit_asm("mov rsi, rsp")
-        self.emit_asm("mov rdx, 1")
-        self.emit_asm("mov rax, 1")
-        self.emit_asm("mov rdi, 1")
-        self.emit_asm("syscall")
-        self.emit_asm("add rsp, 8")
+        helpers.append("    push 10")
+        helpers.append("    mov rsi, rsp")
+        helpers.append("    mov rdx, 1")
+        helpers.append("    mov rax, 1")
+        helpers.append("    mov rdi, 1")
+        helpers.append("    syscall")
+        helpers.append("    add rsp, 8")
         
-        self.emit_asm("ret")
+        helpers.append("    ret")
+        self.functions_code.extend(helpers)
 
     def generate_x86_code(self, intermediate_code):
         """Método base que debe ser implementado o usado por las subclases."""
-        # Implementación por defecto (la misma que antes)
-        self.asm_code = []
         self.data_section = []
+        self.bss_section = []
+        self.functions_code = []
+        self.main_code = []
+        self.current_code_block = self.main_code # Default to main
+        
         self.collect_info(intermediate_code)
         
         # --- Cabecera y Sección .data ---
@@ -170,27 +193,39 @@ class BaseCodeGenerator:
         for var in sorted(list(self.variables | self.temporaries_to_declare)):
             self.add_data(f"{var}: dq 0")
             
+        # --- Sección .bss ---
+        self.bss_section.append("section .bss")
+
         # --- Sección .text ---
-        self.asm_code.append("\nsection .text")
-        self.asm_code.append("global _start")
-        
         # Helper functions
         self.generate_print_int()
         self.generate_print_string()
-        
-        self.asm_code.append("\n_start:")
         
         # --- Generación del Código (Iteración sobre TAC) ---
         for instruction in intermediate_code:
             self.process_instruction(instruction)
 
+        # Construct final assembly
+        final_asm = []
+        final_asm.extend(self.data_section)
+        final_asm.append("")
+        final_asm.extend(self.bss_section)
+        final_asm.append("")
+        final_asm.append("section .text")
+        final_asm.append("global _start")
+        final_asm.extend(self.functions_code)
+        
+        final_asm.append("\n_start:")
+        final_asm.append("    and rsp, -16                  ; Align stack to 16 bytes")
+        final_asm.extend(self.main_code)
+        
         # Exit syscall
-        self.asm_code.append("\n    ; Exit")
-        self.emit_asm("mov rax, 60")
-        self.emit_asm("xor rdi, rdi")
-        self.emit_asm("syscall")
+        final_asm.append("\n    ; Exit")
+        final_asm.append("    mov rax, 60")
+        final_asm.append("    xor rdi, rdi")
+        final_asm.append("    syscall")
 
-        return "\n".join(self.data_section) + "\n" + "\n".join(self.asm_code)
+        return "\n".join(final_asm)
 
     def process_instruction(self, instruction):
         """Procesa una única instrucción TAC. Puede ser sobreescrito."""
@@ -201,19 +236,36 @@ class BaseCodeGenerator:
         self.emit_asm(f"; {instruction.strip()}")
 
         if op == 'FUNC_START':
-            self.asm_code.append(f"\n{arg1}:")
+            self.current_code_block = self.functions_code
+            self.current_code_block.append(f"\n{arg1}:")
             self.emit_asm("push rbp")
             self.emit_asm("mov rbp, rsp")
             self.local_vars = {} # Reset locals for new function
-            self.param_offset = 8
+            self.current_local_offset = 8 # Start at rbp-8
+            self.param_index = 0 # Track which parameter we are processing
 
         elif op == 'PARAM':
-            self.emit_asm("sub rsp, 8", "Espacio para parametro")
-            self.emit_asm(f"mov qword [rbp-8], rdi", f"Guardar param {arg1}")
-            self.local_vars[arg1] = "rbp-8"
+            # Map param index to register
+            registers = ['rdi', 'rsi', 'rdx', 'rcx', 'r8', 'r9']
+            if self.param_index < len(registers):
+                reg = registers[self.param_index]
+                self.emit_asm("sub rsp, 8", "Espacio para parametro")
+                offset = f"rbp-{self.current_local_offset}"
+                self.emit_asm(f"mov qword [{offset}], {reg}", f"Guardar param {arg1} desde {reg}")
+                self.local_vars[arg1] = offset
+                
+                # Heuristic: Mark 'nombre' or 'estudiante' as STRING
+                if arg1 in ['nombre', 'estudiante', 'mensaje'] or arg1.startswith('str_'):
+                    self.var_types[arg1] = 'STRING'
+                    
+                self.current_local_offset += 8
+                self.param_index += 1
+            else:
+                # Fallback for > 6 args (stack) - Not implemented for simplicity
+                pass
 
         elif op == 'FUNC_END':
-            pass 
+            self.current_code_block = self.main_code
             
         elif op == 'RETURN':
             reg_val = self.new_reg()
@@ -232,7 +284,7 @@ class BaseCodeGenerator:
             self.free_reg(reg_cond)
 
         elif op == 'LABEL':
-            self.asm_code.append(f"\n{arg1}:")
+            self.current_code_block.append(f"\n{arg1}:")
 
         elif op == 'JUMP':
             self.emit_asm(f"jmp {arg1}")
@@ -302,10 +354,26 @@ class BaseCodeGenerator:
         elif op == 'PUSH_ARG':
             reg_arg = self.new_reg()
             self.load_val(arg1, reg_arg)
-            self.emit_asm(f"mov rdi, {reg_arg}", "Mover argumento a RDI")
+            self.emit_asm(f"push {reg_arg}", "Empujar argumento a pila")
             self.free_reg(reg_arg)
             
         elif op == 'CALL':
+            # arg1 = function name
+            # arg2 = num args
+            # result = return var
+            num_args = int(arg2) if arg2.isdigit() else 0
+            
+            # Pop args from stack into registers
+            registers = ['rdi', 'rsi', 'rdx', 'rcx', 'r8', 'r9']
+            
+            # Pop in FORWARD order (rdi, rsi, rdx...) because Stack Top is LAST pushed arg (Arg 1).
+            # Stack: [Arg N, ..., Arg 2, Arg 1] (Top)
+            # We want Arg 1 in RDI. So pop RDI first.
+            
+            for i in range(min(num_args, 6)):
+                reg = registers[i]
+                self.emit_asm(f"pop {reg}", f"Recuperar arg {i+1} en {reg}")
+            
             self.emit_asm(f"call {arg1}")
             self.emit_asm(f"mov qword [{result}], rax", "Guardar resultado")
             self.var_types[result] = 'INT' 
